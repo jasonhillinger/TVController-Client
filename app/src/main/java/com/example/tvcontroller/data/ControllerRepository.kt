@@ -8,7 +8,7 @@ object ControllerRepository : BaseRepository() {
     private const val MUTE_VOLUME_ENDPOINT = "/audio/mute-volume"
     private const val CURRENT_VOLUME_ENDPOINT = "/audio/current-volume"
     private const val PLAYER_TOGGLE_ENDPOINT = "/player/toggle"
-    private const val PLAYER_CLOSE_ENDPOINT = "/player/close"
+    private const val KILL_PLAYER_ENDPOINT = "/kill-video-player"
 
     suspend fun getCurrentVolume(): Int {
         val response = super.getList(
@@ -48,7 +48,7 @@ object ControllerRepository : BaseRepository() {
 
     suspend fun closePlayer() {
         super.postWithoutBody(
-            super.getBaseUrl() + PLAYER_CLOSE_ENDPOINT,
+            super.getBaseUrl() + KILL_PLAYER_ENDPOINT,
             "Player"
         )
     }
