@@ -1,13 +1,16 @@
 package com.example.tvcontroller.data
 
 import org.json.JSONObject
+import java.io.IOException
 
 object ControllerRepository : BaseRepository() {
     private const val INCREASE_VOLUME_ENDPOINT = "/audio/increase-volume"
     private const val DECREASE_VOLUME_ENDPOINT = "/audio/decrease-volume"
     private const val MUTE_VOLUME_ENDPOINT = "/audio/mute-volume"
     private const val CURRENT_VOLUME_ENDPOINT = "/audio/current-volume"
-    private const val PLAYER_TOGGLE_ENDPOINT = "/player/toggle"
+    private const val VIDEO_STATUS_ENDPOINT = "/video/status"
+    private const val VIDEO_PLAY_ENDPOINT = "/video/play"
+    private const val VIDEO_PAUSE_ENDPOINT = "/video/pause"
     private const val KILL_PLAYER_ENDPOINT = "/kill-video-player"
 
     suspend fun getCurrentVolume(): Int {
@@ -40,16 +43,48 @@ object ControllerRepository : BaseRepository() {
     }
 
     suspend fun togglePlayback() {
+        val status = getVideoStatus()
+        when (status) {
+            "PLAYING" -> pauseVideo()
+            "PAUSED" -> playVideo()
+            "CLOSED" -> throw IOException("Please open the video player first.")
+            else -> throw IOException("Unexpected video status '$status'.")
+        }
+    }
+
+    private suspend fun getVideoStatus(): String {
+        val response = super.getList(
+            super.getBaseUrl() + VIDEO_STATUS_ENDPOINT,
+            "Video status"
+        )
+        return JSONObject(response).getString("status").uppercase()
+    }
+
+    private suspend fun playVideo() {
         super.postWithoutBody(
-            super.getBaseUrl() + PLAYER_TOGGLE_ENDPOINT,
-            "Player"
+            super.getBaseUrl() + VIDEO_PLAY_ENDPOINT,
+            "Play video"
         )
     }
 
-    suspend fun closePlayer() {
+    private suspend fun pauseVideo() {
         super.postWithoutBody(
-            super.getBaseUrl() + KILL_PLAYER_ENDPOINT,
-            "Player"
+            super.getBaseUrl() + VIDEO_PAUSE_ENDPOINT,
+            "Pause video"
         )
+    }
+
+    suspend fun closePlayer(): Boolean {
+        return when (val status = getVideoStatus()) {
+            "PLAYING", "PAUSED" -> {
+                super.postWithoutBody(
+                    super.getBaseUrl() + KILL_PLAYER_ENDPOINT,
+                    "Player"
+                )
+                true
+            }
+            "CLOSED" -> false
+            else -> throw IOException("Unexpected video status '$status'.")
+        }
     }
 }

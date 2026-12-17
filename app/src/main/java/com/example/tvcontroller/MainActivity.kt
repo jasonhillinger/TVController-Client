@@ -479,157 +479,168 @@ private fun ControllerScreen(modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+            .padding(16.dp)
     ) {
-        Text("Video controller", style = MaterialTheme.typography.headlineSmall)
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text("Playback", style = MaterialTheme.typography.titleLarge)
-                Button(
-                    onClick = {
-                        togglingPlayback = true
-                        playbackError = null
-                        playbackMessage = null
-                        coroutineScope.launch {
-                            try {
-                                ControllerRepository.togglePlayback()
-                                playbackMessage = "Playback toggled."
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (e: Exception) {
-                                Log.e("TVController", "Unable to toggle playback", e)
-                                playbackError =
-                                    e.localizedMessage ?: "Unable to control playback."
-                            } finally {
-                                togglingPlayback = false
-                            }
-                        }
-                    },
-                    enabled = !togglingPlayback && !closingPlayer,
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Text("Video controller", style = MaterialTheme.typography.headlineSmall)
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(56.dp)
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text(if (togglingPlayback) "SENDING..." else "PLAY / PAUSE")
-                }
-                playbackError?.let {
-                    Text(it, color = MaterialTheme.colorScheme.error)
-                }
-                playbackMessage?.let {
-                    Text(it, color = MaterialTheme.colorScheme.primary)
+                    Text("Playback", style = MaterialTheme.typography.titleLarge)
+                    Button(
+                        onClick = {
+                            togglingPlayback = true
+                            playbackError = null
+                            playbackMessage = null
+                            coroutineScope.launch {
+                                try {
+                                    ControllerRepository.togglePlayback()
+                                    playbackMessage = "Playback toggled."
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    Log.e("TVController", "Unable to toggle playback", e)
+                                    playbackError =
+                                        e.localizedMessage ?: "Unable to control playback."
+                                } finally {
+                                    togglingPlayback = false
+                                }
+                            }
+                        },
+                        enabled = !togglingPlayback && !closingPlayer,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(56.dp)
+                    ) {
+                        Text(if (togglingPlayback) "SENDING..." else "PLAY / PAUSE")
+                    }
                 }
             }
-        }
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text("Volume", style = MaterialTheme.typography.titleLarge)
+                    currentVolume?.let { Text("$it%") }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Button(
+                            onClick = {
+                                sendVolumeCommand(
+                                    command = { ControllerRepository.decreaseVolume() },
+                                    failureMessage = "Unable to decrease volume."
+                                )
+                            },
+                            enabled = !settingVolume,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(56.dp)
+                        ) {
+                            Text("-", style = MaterialTheme.typography.headlineMedium)
+                        }
+                        Button(
+                            onClick = {
+                                sendVolumeCommand(
+                                    command = { ControllerRepository.increaseVolume() },
+                                    failureMessage = "Unable to increase volume."
+                                )
+                            },
+                            enabled = !settingVolume,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(56.dp)
+                        ) {
+                            Text("+", style = MaterialTheme.typography.headlineMedium)
+                        }
+                    }
+                    Button(
+                        onClick = {
+                            sendVolumeCommand(
+                                command = { ControllerRepository.muteVolume() },
+                                failureMessage = "Unable to mute volume."
+                            )
+                        },
+                        enabled = !settingVolume,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                        ),
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .fillMaxWidth(0.55f)
+                            .height(56.dp)
+                    ) {
+                        Text("MUTE")
+                    }
+                }
+            }
+            Button(
+                onClick = {
+                    playbackError = null
+                    playbackMessage = null
+                    showCloseConfirmation = true
+                },
+                enabled = !closingPlayer && !togglingPlayback,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                    .height(56.dp)
             ) {
-                Text("Volume", style = MaterialTheme.typography.titleLarge)
-                currentVolume?.let { Text("$it%") }
-                if (currentVolume == null && !loadingCurrentVolume) {
-                    Text("Current volume unavailable")
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Button(
-                        onClick = {
-                            sendVolumeCommand(
-                                command = { ControllerRepository.decreaseVolume() },
-                                failureMessage = "Unable to decrease volume."
-                            )
-                        },
-                        enabled = !settingVolume,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(56.dp)
-                    ) {
-                        Text("-", style = MaterialTheme.typography.headlineMedium)
-                    }
-                    Button(
-                        onClick = {
-                            sendVolumeCommand(
-                                command = { ControllerRepository.increaseVolume() },
-                                failureMessage = "Unable to increase volume."
-                            )
-                        },
-                        enabled = !settingVolume,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(56.dp)
-                    ) {
-                        Text("+", style = MaterialTheme.typography.headlineMedium)
-                    }
-                }
-                Button(
-                    onClick = {
-                        sendVolumeCommand(
-                            command = { ControllerRepository.muteVolume() },
-                            failureMessage = "Unable to mute volume."
-                        )
-                    },
-                    enabled = !settingVolume,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer
-                    ),
-                    modifier = Modifier
-                        .align(Alignment.CenterHorizontally)
-                        .fillMaxWidth(0.55f)
-                        .height(56.dp)
-                ) {
-                    Text("MUTE")
-                }
-                volumeError?.let {
-                    Text(it, color = MaterialTheme.colorScheme.error)
-                }
-                currentVolumeError?.let {
-                    Text(it, color = MaterialTheme.colorScheme.error)
-                    TextButton(
-                        onClick = { coroutineScope.launch { refreshCurrentVolume() } },
-                        enabled = !loadingCurrentVolume && !settingVolume
-                    ) {
-                        Text("Retry")
-                    }
-                }
+                Text(if (closingPlayer) "CLOSING..." else "CLOSE PLAYER")
             }
         }
-        Button(
-            onClick = {
-                playbackError = null
-                playbackMessage = null
-                showCloseConfirmation = true
-            },
-            enabled = !closingPlayer && !togglingPlayback,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.error,
-                contentColor = MaterialTheme.colorScheme.onError
-            ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(56.dp)
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Text(if (closingPlayer) "CLOSING..." else "CLOSE PLAYER")
+            playbackError?.let {
+                Text(it, color = MaterialTheme.colorScheme.error)
+            }
+            playbackMessage?.let {
+                Text(it, color = MaterialTheme.colorScheme.primary)
+            }
+            volumeError?.let {
+                Text(it, color = MaterialTheme.colorScheme.error)
+            }
+            if (currentVolume == null && !loadingCurrentVolume && currentVolumeError == null) {
+                Text("Current volume unavailable", color = MaterialTheme.colorScheme.error)
+            }
+            currentVolumeError?.let {
+                Text(it, color = MaterialTheme.colorScheme.error)
+                TextButton(
+                    onClick = { coroutineScope.launch { refreshCurrentVolume() } },
+                    enabled = !loadingCurrentVolume && !settingVolume
+                ) {
+                    Text("Retry")
+                }
+            }
         }
     }
 
@@ -647,8 +658,11 @@ private fun ControllerScreen(modifier: Modifier = Modifier) {
                         playbackMessage = null
                         coroutineScope.launch {
                             try {
-                                ControllerRepository.closePlayer()
-                                playbackMessage = "Player closed."
+                                playbackMessage = if (ControllerRepository.closePlayer()) {
+                                    "Player closed."
+                                } else {
+                                    "Player is already closed."
+                                }
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {
