@@ -981,9 +981,9 @@ enum class AppDestinations(
     val label: String,
     val icon: Int,
 ) {
-    BROWSE("Browse", R.drawable.ic_home),
+    BROWSE("Browse", R.drawable.ic_search),
     CONTROLLER("Controller", R.drawable.ic_controller),
-    SETTINGS("Settings", R.drawable.ic_account_box),
+    SETTINGS("Settings", R.drawable.ic_settings),
 }
 
 private enum class BrowseCategory(val label: String) {
