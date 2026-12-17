@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -49,7 +50,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -227,6 +227,7 @@ fun TVControllerApp() {
     ) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
+            containerColor = MaterialTheme.colorScheme.background,
             snackbarHost = { SnackbarHost(snackbarHostState) }
         ) { innerPadding ->
             when (currentDestination) {
@@ -410,7 +411,11 @@ private fun BrowseCategoryTabs(
     selectedCategory: BrowseCategory,
     onCategorySelected: (BrowseCategory) -> Unit,
 ) {
-    PrimaryTabRow(selectedTabIndex = selectedCategory.ordinal) {
+    PrimaryTabRow(
+        selectedTabIndex = selectedCategory.ordinal,
+        containerColor = MaterialTheme.colorScheme.surface,
+        contentColor = MaterialTheme.colorScheme.primary
+    ) {
         BrowseCategory.entries.forEach { category ->
             Tab(
                 selected = category == selectedCategory,
@@ -489,7 +494,13 @@ private fun ControllerScreen(modifier: Modifier = Modifier) {
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Text("Video controller", style = MaterialTheme.typography.headlineSmall)
-            Card(modifier = Modifier.fillMaxWidth()) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surface
+                ),
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+            ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -532,7 +543,13 @@ private fun ControllerScreen(modifier: Modifier = Modifier) {
                     }
                 }
             }
-            Card(modifier = Modifier.fillMaxWidth()) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surface
+                ),
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+            ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -844,8 +861,8 @@ private fun ServerSettingsScreen(modifier: Modifier = Modifier) {
             },
             enabled = !switchingAudioDevice,
             colors = ButtonDefaults.buttonColors(
-                containerColor = Color(0xFF1976D2),
-                contentColor = Color.White
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
             ),
             modifier = Modifier
                 .fillMaxWidth()
@@ -946,18 +963,28 @@ private fun SelectableTitleGrid(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         items(titles) { title ->
+            val isSelected = title == selectedTitle
             Card(
                 onClick = { onTitleClick(title) },
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(1f),
+                shape = MaterialTheme.shapes.large,
                 colors = CardDefaults.cardColors(
-                    containerColor = if (title == selectedTitle) {
-                        MaterialTheme.colorScheme.secondaryContainer
+                    containerColor = if (isSelected) {
+                        MaterialTheme.colorScheme.primaryContainer
                     } else {
                         MaterialTheme.colorScheme.surfaceVariant
                     }
-                )
+                ),
+                elevation = CardDefaults.cardElevation(
+                    defaultElevation = if (isSelected) 3.dp else 1.dp
+                ),
+                border = if (isSelected) {
+                    BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
+                } else {
+                    null
+                }
             ) {
                 Box(
                     modifier = Modifier
@@ -969,7 +996,13 @@ private fun SelectableTitleGrid(
                         text = title,
                         maxLines = 4,
                         overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center
+                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = if (isSelected) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
                     )
                 }
             }
