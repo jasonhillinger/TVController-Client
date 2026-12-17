@@ -110,6 +110,7 @@ fun TVControllerApp() {
         coroutineScope.launch {
             try {
                 MovieRepository.playMovie(name)
+                currentDestination = AppDestinations.CONTROLLER
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -123,6 +124,7 @@ fun TVControllerApp() {
         coroutineScope.launch {
             try {
                 TVShowsRepository.playTVShow(name, season, episodeName)
+                currentDestination = AppDestinations.CONTROLLER
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
