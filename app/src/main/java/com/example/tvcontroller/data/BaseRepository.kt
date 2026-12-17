@@ -50,15 +50,24 @@ abstract class BaseRepository {
     }
 
     protected suspend fun postScreenNumber(requestUrl: String, screenNumber: Int) {
+        postIntField(requestUrl, "screen_number", screenNumber, "Screen number")
+    }
+
+    protected suspend fun postIntField(
+        requestUrl: String,
+        fieldName: String,
+        value: Int,
+        resourceName: String,
+    ) {
         withContext(Dispatchers.IO) {
-            val requestBody = JSONObject().put("screen_number", screenNumber).toString()
+            val requestBody = JSONObject().put(fieldName, value).toString()
             val response = fuel.post {
                 url = requestUrl
                 headers = mapOf("Content-Type" to "application/json")
                 body = requestBody
             }
             if (response.statusCode !in 200..299) {
-                throw IOException("Screen number request failed with HTTP ${response.statusCode}")
+                throw IOException("$resourceName request failed with HTTP ${response.statusCode}")
             }
         }
     }

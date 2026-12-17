@@ -29,9 +29,12 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
@@ -53,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewScreenSizes
 import androidx.compose.ui.unit.dp
+import com.example.tvcontroller.data.ControllerRepository
 import com.example.tvcontroller.data.MovieRepository
 import com.example.tvcontroller.data.AudioRepository
 import com.example.tvcontroller.data.ScreenRepository
@@ -62,6 +66,7 @@ import com.example.tvcontroller.data.TVShowsRepository
 import com.example.tvcontroller.ui.theme.TVControllerTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -79,12 +84,12 @@ class MainActivity : ComponentActivity() {
 @PreviewScreenSizes
 @Composable
 fun TVControllerApp() {
-    var currentDestination by rememberSaveable { mutableStateOf(AppDestinations.MOVIES) }
-    var movieTabSelection by remember { mutableStateOf(0) }
+    var currentDestination by rememberSaveable { mutableStateOf(AppDestinations.BROWSE) }
+    var browseCategory by rememberSaveable { mutableStateOf(BrowseCategory.MOVIES) }
+    var browseTabSelection by remember { mutableStateOf(0) }
     var movieList by remember { mutableStateOf<List<String>?>(null) }
     var movieListError by remember { mutableStateOf<String?>(null) }
     var selectedMovie by remember { mutableStateOf<String?>(null) }
-    var tvShowsTabSelection by remember { mutableStateOf(0) }
     var tvShowsList by remember { mutableStateOf<List<String>?>(null) }
     var tvShowsListError by remember { mutableStateOf<String?>(null) }
     var selectedTVShow by remember { mutableStateOf<String?>(null) }
@@ -123,43 +128,47 @@ fun TVControllerApp() {
         }
     }
 
-    LaunchedEffect(currentDestination, movieTabSelection, tvShowsTabSelection) {
-        when (currentDestination) {
-            AppDestinations.MOVIES -> {
-                movieList = null
-                movieListError = null
-                selectedMovie = null
-                try {
-                    movieList = MovieRepository.getMovieList()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Log.e("MovieController", "Unable to load movies", e)
-                    movieListError = e.localizedMessage ?: "Unable to load movies"
+    LaunchedEffect(currentDestination, browseCategory, browseTabSelection) {
+        if (currentDestination == AppDestinations.BROWSE) {
+            when (browseCategory) {
+                BrowseCategory.MOVIES -> {
+                    movieList = null
+                    movieListError = null
+                    selectedMovie = null
+                    try {
+                        movieList = MovieRepository.getMovieList()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.e("MovieController", "Unable to load movies", e)
+                        movieListError = e.localizedMessage ?: "Unable to load movies"
+                    }
+                }
+                BrowseCategory.TV_SHOWS -> {
+                    tvShowsList = null
+                    tvShowsListError = null
+                    selectedTVShow = null
+                    try {
+                        tvShowsList = TVShowsRepository.getTVShowsList()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.e("TVController", "Unable to load TV shows", e)
+                        tvShowsListError = e.localizedMessage ?: "Unable to load TV shows"
+                    }
                 }
             }
-            AppDestinations.TV_SHOWS -> {
-                tvShowsList = null
-                tvShowsListError = null
-                selectedTVShow = null
-                try {
-                    tvShowsList = TVShowsRepository.getTVShowsList()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Log.e("TVController", "Unable to load TV shows", e)
-                    tvShowsListError = e.localizedMessage ?: "Unable to load TV shows"
-                }
-            }
-            AppDestinations.SETTINGS -> Unit
         }
     }
 
-    LaunchedEffect(currentDestination, selectedTVShow) {
+    LaunchedEffect(currentDestination, browseCategory, selectedTVShow) {
         tvShowSeasons = null
         tvShowSeasonsError = null
         val showName = selectedTVShow
-        if (currentDestination == AppDestinations.TV_SHOWS && showName != null) {
+        if (currentDestination == AppDestinations.BROWSE &&
+            browseCategory == BrowseCategory.TV_SHOWS &&
+            showName != null
+        ) {
             try {
                 tvShowSeasons = TVShowsRepository.getSeasonsList(showName)
             } catch (e: CancellationException) {
@@ -171,13 +180,14 @@ fun TVControllerApp() {
         }
     }
 
-    LaunchedEffect(currentDestination, selectedTVShow, selectedSeason) {
+    LaunchedEffect(currentDestination, browseCategory, selectedTVShow, selectedSeason) {
         seasonVideos = null
         seasonVideosError = null
         selectedVideo = null
         val showName = selectedTVShow
         val seasonName = selectedSeason
-        if (currentDestination == AppDestinations.TV_SHOWS &&
+        if (currentDestination == AppDestinations.BROWSE &&
+            browseCategory == BrowseCategory.TV_SHOWS &&
             showName != null &&
             seasonName != null
         ) {
@@ -212,10 +222,8 @@ fun TVControllerApp() {
                     selected = it == currentDestination,
                     onClick = {
                         currentDestination = it
-                        if (it == AppDestinations.MOVIES) {
-                            movieTabSelection++
-                        } else if (it == AppDestinations.TV_SHOWS) {
-                            tvShowsTabSelection++
+                        if (it == AppDestinations.BROWSE) {
+                            browseTabSelection++
                         }
                     }
                 )
@@ -226,147 +234,392 @@ fun TVControllerApp() {
             modifier = Modifier.fillMaxSize(),
             snackbarHost = { SnackbarHost(snackbarHostState) }
         ) { innerPadding ->
-            val movies = movieList
             when (currentDestination) {
-                AppDestinations.MOVIES -> when {
-                    movieListError != null -> Text(
-                        text = "Unable to load movies: $movieListError",
-                        modifier = Modifier.padding(innerPadding)
+                AppDestinations.BROWSE -> Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                ) {
+                    BrowseCategoryTabs(
+                        selectedCategory = browseCategory,
+                        onCategorySelected = { browseCategory = it }
                     )
-                    movies == null -> Text(
-                        text = "Loading movies...",
-                        modifier = Modifier.padding(innerPadding)
-                    )
-                    movies.isEmpty() -> Text(
-                        text = "No movies found.",
-                        modifier = Modifier.padding(innerPadding)
-                    )
-                    else -> SelectableTitleGrid(
-                        titles = movies,
-                        selectedTitle = selectedMovie,
-                        onTitleClick = { movie ->
-                            selectedMovie = movie
-                            playSelectedMovie(movie)
-                        },
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(innerPadding)
-                    )
-                }
-                AppDestinations.TV_SHOWS -> {
-                    val tvShows = tvShowsList
-                    val showName = selectedTVShow
-                    if (showName != null) {
-                        val seasonName = selectedSeason
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(innerPadding)
-                        ) {
-                            TextButton(onClick = {
-                                if (seasonName != null) {
-                                    selectedSeason = null
-                                } else {
-                                    selectedTVShow = null
-                                    selectedSeason = null
-                                }
-                            }) {
-                                Text(if (seasonName != null) "Back to Seasons" else "Back to TV Shows")
+                    when (browseCategory) {
+                        BrowseCategory.MOVIES -> {
+                            val movies = movieList
+                            when {
+                                movieListError != null -> Text(
+                                    text = "Unable to load movies: $movieListError",
+                                    modifier = Modifier.padding(16.dp)
+                                )
+                                movies == null -> Text(
+                                    text = "Loading movies...",
+                                    modifier = Modifier.padding(16.dp)
+                                )
+                                movies.isEmpty() -> Text(
+                                    text = "No movies found.",
+                                    modifier = Modifier.padding(16.dp)
+                                )
+                                else -> SelectableTitleGrid(
+                                    titles = movies,
+                                    selectedTitle = selectedMovie,
+                                    onTitleClick = { movie ->
+                                        selectedMovie = movie
+                                        playSelectedMovie(movie)
+                                    },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxWidth()
+                                )
                             }
-                            Text(
-                                text = listOfNotNull(showName, seasonName).joinToString(" / "),
-                                modifier = Modifier.padding(horizontal = 16.dp)
-                            )
-                            if (seasonName != null) {
-                                val videos = seasonVideos
+                        }
+                        BrowseCategory.TV_SHOWS -> {
+                            val tvShows = tvShowsList
+                            val showName = selectedTVShow
+                            if (showName == null) {
                                 when {
-                                    seasonVideosError != null -> Text(
-                                        text = "Unable to load videos: $seasonVideosError",
+                                    tvShowsListError != null -> Text(
+                                        text = "Unable to load TV shows: $tvShowsListError",
                                         modifier = Modifier.padding(16.dp)
                                     )
-                                    videos == null -> Text(
-                                        text = "Loading videos...",
+                                    tvShows == null -> Text(
+                                        text = "Loading TV shows...",
                                         modifier = Modifier.padding(16.dp)
                                     )
-                                    videos.isEmpty() -> Text(
-                                        text = "No videos found.",
+                                    tvShows.isEmpty() -> Text(
+                                        text = "No TV shows found.",
                                         modifier = Modifier.padding(16.dp)
                                     )
                                     else -> SelectableTitleGrid(
-                                        titles = videos,
-                                        selectedTitle = selectedVideo,
-                                        onTitleClick = { episodeName ->
-                                            selectedVideo = episodeName
-                                            val seasonNumber =
-                                                seasonName.lastOrNull()?.digitToIntOrNull()
-                                            if (seasonNumber != null) {
-                                                playSelectedTVShow(
-                                                    showName,
-                                                    seasonNumber,
-                                                    episodeName
-                                                )
-                                            }
+                                        titles = tvShows,
+                                        selectedTitle = selectedTVShow,
+                                        onTitleClick = {
+                                            selectedSeason = null
+                                            selectedTVShow = it
                                         },
-                                        modifier = Modifier.fillMaxSize()
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxWidth()
                                     )
                                 }
                             } else {
-                                val seasons = tvShowSeasons
-                                when {
-                                    tvShowSeasonsError != null -> Text(
-                                        text = "Unable to load seasons: $tvShowSeasonsError",
-                                        modifier = Modifier.padding(16.dp)
+                                val seasonName = selectedSeason
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxWidth()
+                                ) {
+                                    TextButton(onClick = {
+                                        if (seasonName != null) {
+                                            selectedSeason = null
+                                        } else {
+                                            selectedTVShow = null
+                                            selectedSeason = null
+                                        }
+                                    }) {
+                                        Text(
+                                            if (seasonName != null) {
+                                                "Back to Seasons"
+                                            } else {
+                                                "Back to TV Shows"
+                                            }
+                                        )
+                                    }
+                                    Text(
+                                        text = listOfNotNull(showName, seasonName)
+                                            .joinToString(" / "),
+                                        modifier = Modifier.padding(horizontal = 16.dp)
                                     )
-                                    seasons == null -> Text(
-                                        text = "Loading seasons...",
-                                        modifier = Modifier.padding(16.dp)
-                                    )
-                                    seasons.isEmpty() -> Text(
-                                        text = "No seasons found.",
-                                        modifier = Modifier.padding(16.dp)
-                                    )
-                                    else -> SelectableTitleGrid(
-                                        titles = seasons,
-                                        selectedTitle = selectedSeason,
-                                        onTitleClick = { selectedSeason = it },
-                                        modifier = Modifier.fillMaxSize()
-                                    )
+                                    if (seasonName != null) {
+                                        val videos = seasonVideos
+                                        when {
+                                            seasonVideosError != null -> Text(
+                                                text = "Unable to load videos: $seasonVideosError",
+                                                modifier = Modifier.padding(16.dp)
+                                            )
+                                            videos == null -> Text(
+                                                text = "Loading videos...",
+                                                modifier = Modifier.padding(16.dp)
+                                            )
+                                            videos.isEmpty() -> Text(
+                                                text = "No videos found.",
+                                                modifier = Modifier.padding(16.dp)
+                                            )
+                                            else -> SelectableTitleGrid(
+                                                titles = videos,
+                                                selectedTitle = selectedVideo,
+                                                onTitleClick = { episodeName ->
+                                                    selectedVideo = episodeName
+                                                    val seasonNumber =
+                                                        seasonName.lastOrNull()?.digitToIntOrNull()
+                                                    if (seasonNumber != null) {
+                                                        playSelectedTVShow(
+                                                            showName,
+                                                            seasonNumber,
+                                                            episodeName
+                                                        )
+                                                    }
+                                                },
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .fillMaxWidth()
+                                            )
+                                        }
+                                    } else {
+                                        val seasons = tvShowSeasons
+                                        when {
+                                            tvShowSeasonsError != null -> Text(
+                                                text = "Unable to load seasons: $tvShowSeasonsError",
+                                                modifier = Modifier.padding(16.dp)
+                                            )
+                                            seasons == null -> Text(
+                                                text = "Loading seasons...",
+                                                modifier = Modifier.padding(16.dp)
+                                            )
+                                            seasons.isEmpty() -> Text(
+                                                text = "No seasons found.",
+                                                modifier = Modifier.padding(16.dp)
+                                            )
+                                            else -> SelectableTitleGrid(
+                                                titles = seasons,
+                                                selectedTitle = selectedSeason,
+                                                onTitleClick = { selectedSeason = it },
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .fillMaxWidth()
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
-                    } else {
-                        when {
-                            tvShowsListError != null -> Text(
-                                text = "Unable to load TV shows: $tvShowsListError",
-                                modifier = Modifier.padding(innerPadding)
-                            )
-                            tvShows == null -> Text(
-                                text = "Loading TV shows...",
-                                modifier = Modifier.padding(innerPadding)
-                            )
-                            tvShows.isEmpty() -> Text(
-                                text = "No TV shows found.",
-                                modifier = Modifier.padding(innerPadding)
-                            )
-                            else -> SelectableTitleGrid(
-                                titles = tvShows,
-                                selectedTitle = selectedTVShow,
-                                onTitleClick = {
-                                    selectedSeason = null
-                                    selectedTVShow = it
-                                },
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(innerPadding)
-                            )
-                        }
                     }
                 }
+                AppDestinations.CONTROLLER -> ControllerScreen(
+                    modifier = Modifier.padding(innerPadding)
+                )
                 AppDestinations.SETTINGS -> ServerSettingsScreen(
                     modifier = Modifier.padding(innerPadding)
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun BrowseCategoryTabs(
+    selectedCategory: BrowseCategory,
+    onCategorySelected: (BrowseCategory) -> Unit,
+) {
+    PrimaryTabRow(selectedTabIndex = selectedCategory.ordinal) {
+        BrowseCategory.entries.forEach { category ->
+            Tab(
+                selected = category == selectedCategory,
+                onClick = { onCategorySelected(category) },
+                text = { Text(category.label) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun ControllerScreen(modifier: Modifier = Modifier) {
+    var volume by rememberSaveable { mutableStateOf(50f) }
+    var loadingVolume by rememberSaveable { mutableStateOf(true) }
+    var settingVolume by rememberSaveable { mutableStateOf(false) }
+    var volumeError by rememberSaveable { mutableStateOf<String?>(null) }
+    var volumeMessage by rememberSaveable { mutableStateOf<String?>(null) }
+    var togglingPlayback by rememberSaveable { mutableStateOf(false) }
+    var playbackError by rememberSaveable { mutableStateOf<String?>(null) }
+    var playbackMessage by rememberSaveable { mutableStateOf<String?>(null) }
+    var closingPlayer by rememberSaveable { mutableStateOf(false) }
+    var showCloseConfirmation by rememberSaveable { mutableStateOf(false) }
+    val coroutineScope = rememberCoroutineScope()
+
+    suspend fun refreshVolume() {
+        loadingVolume = true
+        volumeError = null
+        try {
+            volume = ControllerRepository.getVolume().coerceIn(0, 100).toFloat()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e("TVController", "Unable to load volume", e)
+            volumeError = e.localizedMessage ?: "Unable to load volume."
+        } finally {
+            loadingVolume = false
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        refreshVolume()
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Text("Video controller", style = MaterialTheme.typography.headlineSmall)
+        Text(
+            "Controls the VLC player and default audio output on your server.",
+            style = MaterialTheme.typography.bodyMedium
+        )
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text("Playback", style = MaterialTheme.typography.titleLarge)
+                Button(
+                    onClick = {
+                        togglingPlayback = true
+                        playbackError = null
+                        playbackMessage = null
+                        coroutineScope.launch {
+                            try {
+                                ControllerRepository.togglePlayback()
+                                playbackMessage = "Playback toggled."
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                Log.e("TVController", "Unable to toggle playback", e)
+                                playbackError =
+                                    e.localizedMessage ?: "Unable to control playback."
+                            } finally {
+                                togglingPlayback = false
+                            }
+                        }
+                    },
+                    enabled = !togglingPlayback && !closingPlayer,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(56.dp)
+                ) {
+                    Text(if (togglingPlayback) "SENDING..." else "PLAY / PAUSE")
+                }
+                playbackError?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error)
+                }
+                playbackMessage?.let {
+                    Text(it, color = MaterialTheme.colorScheme.primary)
+                }
+            }
+        }
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("Volume", style = MaterialTheme.typography.titleLarge)
+                Text("${volume.roundToInt()}%")
+                Slider(
+                    value = volume,
+                    onValueChange = {
+                        volume = it
+                        volumeError = null
+                        volumeMessage = null
+                    },
+                    onValueChangeFinished = {
+                        val requestedVolume = volume.roundToInt()
+                        settingVolume = true
+                        volumeError = null
+                        volumeMessage = null
+                        coroutineScope.launch {
+                            try {
+                                ControllerRepository.setVolume(requestedVolume)
+                                volumeMessage = "Volume set to $requestedVolume%."
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                Log.e("TVController", "Unable to set volume", e)
+                                volumeError = e.localizedMessage ?: "Unable to set volume."
+                            } finally {
+                                settingVolume = false
+                            }
+                        }
+                    },
+                    enabled = !loadingVolume && !settingVolume && volumeError == null,
+                    valueRange = 0f..100f
+                )
+                if (loadingVolume) {
+                    Text("Loading volume...")
+                }
+                volumeError?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error)
+                    TextButton(
+                        onClick = { coroutineScope.launch { refreshVolume() } },
+                        enabled = !loadingVolume
+                    ) {
+                        Text("Retry")
+                    }
+                }
+                volumeMessage?.let {
+                    Text(it, color = MaterialTheme.colorScheme.primary)
+                }
+            }
+        }
+        Button(
+            onClick = {
+                playbackError = null
+                playbackMessage = null
+                showCloseConfirmation = true
+            },
+            enabled = !closingPlayer && !togglingPlayback,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.error,
+                contentColor = MaterialTheme.colorScheme.onError
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp)
+        ) {
+            Text(if (closingPlayer) "CLOSING..." else "CLOSE PLAYER")
+        }
+    }
+
+    if (showCloseConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showCloseConfirmation = false },
+            title = { Text("Close player?") },
+            text = { Text("This will close the active VLC player on the server.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showCloseConfirmation = false
+                        closingPlayer = true
+                        playbackError = null
+                        playbackMessage = null
+                        coroutineScope.launch {
+                            try {
+                                ControllerRepository.closePlayer()
+                                playbackMessage = "Player closed."
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                Log.e("TVController", "Unable to close player", e)
+                                playbackError = e.localizedMessage ?: "Unable to close player."
+                            } finally {
+                                closingPlayer = false
+                            }
+                        }
+                    }
+                ) {
+                    Text("Close player")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCloseConfirmation = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 }
 
@@ -655,9 +908,14 @@ enum class AppDestinations(
     val label: String,
     val icon: Int,
 ) {
-    MOVIES("Movies", R.drawable.ic_home),
-    TV_SHOWS("TV Shows", R.drawable.ic_favorite),
+    BROWSE("Browse", R.drawable.ic_home),
+    CONTROLLER("Controller", R.drawable.ic_controller),
     SETTINGS("Settings", R.drawable.ic_account_box),
+}
+
+private enum class BrowseCategory(val label: String) {
+    MOVIES("Movies"),
+    TV_SHOWS("TV Shows"),
 }
 
 @Composable
