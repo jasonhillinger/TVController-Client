@@ -425,12 +425,31 @@ private fun BrowseCategoryTabs(
 private fun ControllerScreen(modifier: Modifier = Modifier) {
     var settingVolume by rememberSaveable { mutableStateOf(false) }
     var volumeError by rememberSaveable { mutableStateOf<String?>(null) }
+    var currentVolume by rememberSaveable { mutableStateOf<Int?>(null) }
+    var loadingCurrentVolume by rememberSaveable { mutableStateOf(true) }
+    var currentVolumeError by rememberSaveable { mutableStateOf<String?>(null) }
     var togglingPlayback by rememberSaveable { mutableStateOf(false) }
     var playbackError by rememberSaveable { mutableStateOf<String?>(null) }
     var playbackMessage by rememberSaveable { mutableStateOf<String?>(null) }
     var closingPlayer by rememberSaveable { mutableStateOf(false) }
     var showCloseConfirmation by rememberSaveable { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
+
+    suspend fun refreshCurrentVolume() {
+        loadingCurrentVolume = true
+        currentVolumeError = null
+        try {
+            currentVolume = ControllerRepository.getCurrentVolume()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e("TVController", "Unable to load current volume", e)
+            currentVolume = null
+            currentVolumeError = e.localizedMessage ?: "Unable to load current volume."
+        } finally {
+            loadingCurrentVolume = false
+        }
+    }
 
     fun sendVolumeCommand(
         command: suspend () -> Unit,
@@ -441,6 +460,7 @@ private fun ControllerScreen(modifier: Modifier = Modifier) {
         coroutineScope.launch {
             try {
                 command()
+                refreshCurrentVolume()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -450,6 +470,10 @@ private fun ControllerScreen(modifier: Modifier = Modifier) {
                 settingVolume = false
             }
         }
+    }
+
+    LaunchedEffect(Unit) {
+        refreshCurrentVolume()
     }
 
     Column(
@@ -511,7 +535,10 @@ private fun ControllerScreen(modifier: Modifier = Modifier) {
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text("Volume", style = MaterialTheme.typography.titleLarge)
-                Text("Use + and - to adjust volume.")
+                currentVolume?.let { Text("$it%") }
+                if (currentVolume == null && !loadingCurrentVolume) {
+                    Text("Current volume unavailable")
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -576,6 +603,15 @@ private fun ControllerScreen(modifier: Modifier = Modifier) {
                 volumeError?.let {
                     Text(it, color = MaterialTheme.colorScheme.error)
                 }
+                currentVolumeError?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error)
+                    TextButton(
+                        onClick = { coroutineScope.launch { refreshCurrentVolume() } },
+                        enabled = !loadingCurrentVolume && !settingVolume
+                    ) {
+                        Text("Retry")
+                    }
+                }
             }
         }
         Button(
@@ -601,7 +637,7 @@ private fun ControllerScreen(modifier: Modifier = Modifier) {
         AlertDialog(
             onDismissRequest = { showCloseConfirmation = false },
             title = { Text("Close player?") },
-            text = { Text("This will close the active VLC player on the server.") },
+            text = { Text("This will close the active Media player on the server.") },
             confirmButton = {
                 TextButton(
                     onClick = {
