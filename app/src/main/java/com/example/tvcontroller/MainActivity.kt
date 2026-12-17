@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -35,7 +36,6 @@ import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -68,7 +68,6 @@ import com.example.tvcontroller.data.TVShowsRepository
 import com.example.tvcontroller.ui.theme.TVControllerTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -424,11 +423,8 @@ private fun BrowseCategoryTabs(
 
 @Composable
 private fun ControllerScreen(modifier: Modifier = Modifier) {
-    var volume by rememberSaveable { mutableStateOf(50f) }
-    var loadingVolume by rememberSaveable { mutableStateOf(true) }
     var settingVolume by rememberSaveable { mutableStateOf(false) }
     var volumeError by rememberSaveable { mutableStateOf<String?>(null) }
-    var volumeMessage by rememberSaveable { mutableStateOf<String?>(null) }
     var togglingPlayback by rememberSaveable { mutableStateOf(false) }
     var playbackError by rememberSaveable { mutableStateOf<String?>(null) }
     var playbackMessage by rememberSaveable { mutableStateOf<String?>(null) }
@@ -436,23 +432,24 @@ private fun ControllerScreen(modifier: Modifier = Modifier) {
     var showCloseConfirmation by rememberSaveable { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
 
-    suspend fun refreshVolume() {
-        loadingVolume = true
+    fun sendVolumeCommand(
+        command: suspend () -> Unit,
+        failureMessage: String,
+    ) {
+        settingVolume = true
         volumeError = null
-        try {
-            volume = ControllerRepository.getVolume().coerceIn(0, 100).toFloat()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.e("TVController", "Unable to load volume", e)
-            volumeError = e.localizedMessage ?: "Unable to load volume."
-        } finally {
-            loadingVolume = false
+        coroutineScope.launch {
+            try {
+                command()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("TVController", failureMessage, e)
+                volumeError = e.localizedMessage ?: failureMessage
+            } finally {
+                settingVolume = false
+            }
         }
-    }
-
-    LaunchedEffect(Unit) {
-        refreshVolume()
     }
 
     Column(
@@ -463,10 +460,6 @@ private fun ControllerScreen(modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Text("Video controller", style = MaterialTheme.typography.headlineSmall)
-        Text(
-            "Controls the VLC player and default audio output on your server.",
-            style = MaterialTheme.typography.bodyMedium
-        )
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier
@@ -518,50 +511,70 @@ private fun ControllerScreen(modifier: Modifier = Modifier) {
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text("Volume", style = MaterialTheme.typography.titleLarge)
-                Text("${volume.roundToInt()}%")
-                Slider(
-                    value = volume,
-                    onValueChange = {
-                        volume = it
-                        volumeError = null
-                        volumeMessage = null
+                Text("Use + and - to adjust volume.")
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Button(
+                        onClick = {
+                            sendVolumeCommand(
+                                command = { ControllerRepository.decreaseVolume() },
+                                failureMessage = "Unable to decrease volume."
+                            )
+                        },
+                        enabled = !settingVolume,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(56.dp)
+                    ) {
+                        Text("-", style = MaterialTheme.typography.headlineMedium)
+                    }
+                    Button(
+                        onClick = {
+                            sendVolumeCommand(
+                                command = { ControllerRepository.increaseVolume() },
+                                failureMessage = "Unable to increase volume."
+                            )
+                        },
+                        enabled = !settingVolume,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(56.dp)
+                    ) {
+                        Text("+", style = MaterialTheme.typography.headlineMedium)
+                    }
+                }
+                Button(
+                    onClick = {
+                        sendVolumeCommand(
+                            command = { ControllerRepository.muteVolume() },
+                            failureMessage = "Unable to mute volume."
+                        )
                     },
-                    onValueChangeFinished = {
-                        val requestedVolume = volume.roundToInt()
-                        settingVolume = true
-                        volumeError = null
-                        volumeMessage = null
-                        coroutineScope.launch {
-                            try {
-                                ControllerRepository.setVolume(requestedVolume)
-                                volumeMessage = "Volume set to $requestedVolume%."
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (e: Exception) {
-                                Log.e("TVController", "Unable to set volume", e)
-                                volumeError = e.localizedMessage ?: "Unable to set volume."
-                            } finally {
-                                settingVolume = false
-                            }
-                        }
-                    },
-                    enabled = !loadingVolume && !settingVolume && volumeError == null,
-                    valueRange = 0f..100f
-                )
-                if (loadingVolume) {
-                    Text("Loading volume...")
+                    enabled = !settingVolume,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                    ),
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .fillMaxWidth(0.55f)
+                        .height(56.dp)
+                ) {
+                    Text("MUTE")
                 }
                 volumeError?.let {
                     Text(it, color = MaterialTheme.colorScheme.error)
-                    TextButton(
-                        onClick = { coroutineScope.launch { refreshVolume() } },
-                        enabled = !loadingVolume
-                    ) {
-                        Text("Retry")
-                    }
-                }
-                volumeMessage?.let {
-                    Text(it, color = MaterialTheme.colorScheme.primary)
                 }
             }
         }
