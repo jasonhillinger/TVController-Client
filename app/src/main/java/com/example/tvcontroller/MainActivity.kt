@@ -17,8 +17,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -86,7 +88,6 @@ class MainActivity : ComponentActivity() {
 fun TVControllerApp() {
     var currentDestination by rememberSaveable { mutableStateOf(AppDestinations.BROWSE) }
     var browseCategory by rememberSaveable { mutableStateOf(BrowseCategory.MOVIES) }
-    var browseTabSelection by remember { mutableStateOf(0) }
     var movieList by remember { mutableStateOf<List<String>?>(null) }
     var movieListError by remember { mutableStateOf<String?>(null) }
     var selectedMovie by remember { mutableStateOf<String?>(null) }
@@ -99,6 +100,10 @@ fun TVControllerApp() {
     var seasonVideos by remember { mutableStateOf<List<String>?>(null) }
     var seasonVideosError by remember { mutableStateOf<String?>(null) }
     var selectedVideo by remember { mutableStateOf<String?>(null) }
+    val movieGridState = rememberLazyGridState()
+    val tvShowsGridState = rememberLazyGridState()
+    val seasonsGridState = rememberLazyGridState()
+    val episodesGridState = rememberLazyGridState()
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -128,47 +133,42 @@ fun TVControllerApp() {
         }
     }
 
-    LaunchedEffect(currentDestination, browseCategory, browseTabSelection) {
-        if (currentDestination == AppDestinations.BROWSE) {
-            when (browseCategory) {
-                BrowseCategory.MOVIES -> {
-                    movieList = null
-                    movieListError = null
-                    selectedMovie = null
-                    try {
-                        movieList = MovieRepository.getMovieList()
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        Log.e("MovieController", "Unable to load movies", e)
-                        movieListError = e.localizedMessage ?: "Unable to load movies"
-                    }
+    LaunchedEffect(browseCategory) {
+        when (browseCategory) {
+            BrowseCategory.MOVIES -> {
+                movieList = null
+                movieListError = null
+                selectedMovie = null
+                try {
+                    movieList = MovieRepository.getMovieList()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.e("MovieController", "Unable to load movies", e)
+                    movieListError = e.localizedMessage ?: "Unable to load movies"
                 }
-                BrowseCategory.TV_SHOWS -> {
-                    tvShowsList = null
-                    tvShowsListError = null
-                    selectedTVShow = null
-                    try {
-                        tvShowsList = TVShowsRepository.getTVShowsList()
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        Log.e("TVController", "Unable to load TV shows", e)
-                        tvShowsListError = e.localizedMessage ?: "Unable to load TV shows"
-                    }
+            }
+            BrowseCategory.TV_SHOWS -> {
+                tvShowsList = null
+                tvShowsListError = null
+                selectedTVShow = null
+                try {
+                    tvShowsList = TVShowsRepository.getTVShowsList()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.e("TVController", "Unable to load TV shows", e)
+                    tvShowsListError = e.localizedMessage ?: "Unable to load TV shows"
                 }
             }
         }
     }
 
-    LaunchedEffect(currentDestination, browseCategory, selectedTVShow) {
+    LaunchedEffect(browseCategory, selectedTVShow) {
         tvShowSeasons = null
         tvShowSeasonsError = null
         val showName = selectedTVShow
-        if (currentDestination == AppDestinations.BROWSE &&
-            browseCategory == BrowseCategory.TV_SHOWS &&
-            showName != null
-        ) {
+        if (browseCategory == BrowseCategory.TV_SHOWS && showName != null) {
             try {
                 tvShowSeasons = TVShowsRepository.getSeasonsList(showName)
             } catch (e: CancellationException) {
@@ -180,14 +180,13 @@ fun TVControllerApp() {
         }
     }
 
-    LaunchedEffect(currentDestination, browseCategory, selectedTVShow, selectedSeason) {
+    LaunchedEffect(browseCategory, selectedTVShow, selectedSeason) {
         seasonVideos = null
         seasonVideosError = null
         selectedVideo = null
         val showName = selectedTVShow
         val seasonName = selectedSeason
-        if (currentDestination == AppDestinations.BROWSE &&
-            browseCategory == BrowseCategory.TV_SHOWS &&
+        if (browseCategory == BrowseCategory.TV_SHOWS &&
             showName != null &&
             seasonName != null
         ) {
@@ -222,9 +221,6 @@ fun TVControllerApp() {
                     selected = it == currentDestination,
                     onClick = {
                         currentDestination = it
-                        if (it == AppDestinations.BROWSE) {
-                            browseTabSelection++
-                        }
                     }
                 )
             }
@@ -263,6 +259,7 @@ fun TVControllerApp() {
                                 else -> SelectableTitleGrid(
                                     titles = movies,
                                     selectedTitle = selectedMovie,
+                                    state = movieGridState,
                                     onTitleClick = { movie ->
                                         selectedMovie = movie
                                         playSelectedMovie(movie)
@@ -293,6 +290,7 @@ fun TVControllerApp() {
                                     else -> SelectableTitleGrid(
                                         titles = tvShows,
                                         selectedTitle = selectedTVShow,
+                                        state = tvShowsGridState,
                                         onTitleClick = {
                                             selectedSeason = null
                                             selectedTVShow = it
@@ -348,6 +346,7 @@ fun TVControllerApp() {
                                             else -> SelectableTitleGrid(
                                                 titles = videos,
                                                 selectedTitle = selectedVideo,
+                                                state = episodesGridState,
                                                 onTitleClick = { episodeName ->
                                                     selectedVideo = episodeName
                                                     val seasonNumber =
@@ -383,6 +382,7 @@ fun TVControllerApp() {
                                             else -> SelectableTitleGrid(
                                                 titles = seasons,
                                                 selectedTitle = selectedSeason,
+                                                state = seasonsGridState,
                                                 onTitleClick = { selectedSeason = it },
                                                 modifier = Modifier
                                                     .weight(1f)
@@ -862,11 +862,13 @@ private fun ServerSettingsScreen(modifier: Modifier = Modifier) {
 private fun SelectableTitleGrid(
     titles: List<String>,
     selectedTitle: String?,
+    state: LazyGridState,
     onTitleClick: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = 112.dp),
+        state = state,
         modifier = modifier,
         contentPadding = PaddingValues(8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
