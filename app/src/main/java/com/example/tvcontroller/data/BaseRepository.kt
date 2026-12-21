@@ -5,6 +5,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.io.readByteArray
 import okhttp3.OkHttpClient
+import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
 import kotlin.text.Charsets.UTF_8
@@ -67,7 +68,17 @@ abstract class BaseRepository {
                 body = requestBody
             }
             if (response.statusCode !in 200..299) {
-                throw IOException("$resourceName request failed with HTTP ${response.statusCode}")
+                val responseBody = String(response.source.readByteArray(), UTF_8)
+                val detail = try {
+                    JSONObject(responseBody)
+                        .optString("detail")
+                        .takeIf { it.isNotBlank() }
+                } catch (_: JSONException) {
+                    null
+                }
+                throw IOException(
+                    detail ?: "$resourceName request failed with HTTP ${response.statusCode}"
+                )
             }
         }
     }

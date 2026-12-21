@@ -11,6 +11,8 @@ object ControllerRepository : BaseRepository() {
     private const val VIDEO_STATUS_ENDPOINT = "/video/status"
     private const val VIDEO_PLAY_ENDPOINT = "/video/play"
     private const val VIDEO_PAUSE_ENDPOINT = "/video/pause"
+    private const val VIDEO_SKIP_FORWARD_ENDPOINT = "/video/skip-forward"
+    private const val VIDEO_SKIP_BACKWARD_ENDPOINT = "/video/skip-backward"
     private const val KILL_PLAYER_ENDPOINT = "/kill-video-player"
 
     suspend fun getCurrentVolume(): Int {
@@ -39,6 +41,24 @@ object ControllerRepository : BaseRepository() {
         super.postWithoutBody(
             super.getBaseUrl() + MUTE_VOLUME_ENDPOINT,
             "Mute volume"
+        )
+    }
+
+    suspend fun skipForward(seconds: Int) {
+        super.postIntField(
+            super.getBaseUrl() + VIDEO_SKIP_FORWARD_ENDPOINT,
+            "seconds",
+            seconds,
+            "Skip forward"
+        )
+    }
+
+    suspend fun skipBackward(seconds: Int) {
+        super.postIntField(
+            super.getBaseUrl() + VIDEO_SKIP_BACKWARD_ENDPOINT,
+            "seconds",
+            seconds,
+            "Skip backward"
         )
     }
 

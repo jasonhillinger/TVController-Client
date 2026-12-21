@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -30,6 +31,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -37,6 +39,8 @@ import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -68,6 +72,7 @@ import com.example.tvcontroller.data.TVShowsRepository
 import com.example.tvcontroller.ui.theme.TVControllerTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -87,6 +92,7 @@ class MainActivity : ComponentActivity() {
 fun TVControllerApp() {
     var currentDestination by rememberSaveable { mutableStateOf(AppDestinations.BROWSE) }
     var browseCategory by rememberSaveable { mutableStateOf(BrowseCategory.MOVIES) }
+    var skipSeconds by rememberSaveable { mutableStateOf(10) }
     var movieList by remember { mutableStateOf<List<String>?>(null) }
     var movieListError by remember { mutableStateOf<String?>(null) }
     var selectedMovie by remember { mutableStateOf<String?>(null) }
@@ -398,6 +404,8 @@ fun TVControllerApp() {
                     }
                 }
                 AppDestinations.CONTROLLER -> ControllerScreen(
+                    skipSeconds = skipSeconds,
+                    onSkipSecondsChange = { skipSeconds = it },
                     modifier = Modifier.padding(innerPadding)
                 )
                 AppDestinations.SETTINGS -> ServerSettingsScreen(
@@ -429,13 +437,18 @@ private fun BrowseCategoryTabs(
 }
 
 @Composable
-private fun ControllerScreen(modifier: Modifier = Modifier) {
+private fun ControllerScreen(
+    skipSeconds: Int,
+    onSkipSecondsChange: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     var settingVolume by rememberSaveable { mutableStateOf(false) }
     var volumeError by rememberSaveable { mutableStateOf<String?>(null) }
     var currentVolume by rememberSaveable { mutableStateOf<Int?>(null) }
     var loadingCurrentVolume by rememberSaveable { mutableStateOf(true) }
     var currentVolumeError by rememberSaveable { mutableStateOf<String?>(null) }
     var togglingPlayback by rememberSaveable { mutableStateOf(false) }
+    var skippingVideo by rememberSaveable { mutableStateOf(false) }
     var playbackError by rememberSaveable { mutableStateOf<String?>(null) }
     var playbackMessage by rememberSaveable { mutableStateOf<String?>(null) }
     var closingPlayer by rememberSaveable { mutableStateOf(false) }
@@ -475,6 +488,32 @@ private fun ControllerScreen(modifier: Modifier = Modifier) {
                 volumeError = e.localizedMessage ?: failureMessage
             } finally {
                 settingVolume = false
+            }
+        }
+    }
+
+    fun sendSkipCommand(skipForward: Boolean) {
+        val seconds = skipSeconds
+        skippingVideo = true
+        playbackError = null
+        playbackMessage = null
+        coroutineScope.launch {
+            val direction = if (skipForward) "forward" else "backward"
+            val failureMessage = "Unable to skip $direction."
+            try {
+                if (skipForward) {
+                    ControllerRepository.skipForward(seconds)
+                } else {
+                    ControllerRepository.skipBackward(seconds)
+                }
+                playbackMessage = "Skipped $direction $seconds seconds."
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("TVController", failureMessage, e)
+                playbackError = e.localizedMessage ?: failureMessage
+            } finally {
+                skippingVideo = false
             }
         }
     }
@@ -530,7 +569,7 @@ private fun ControllerScreen(modifier: Modifier = Modifier) {
                                 }
                             }
                         },
-                        enabled = !togglingPlayback && !closingPlayer,
+                        enabled = !togglingPlayback && !skippingVideo && !closingPlayer,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primary,
                             contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -623,24 +662,80 @@ private fun ControllerScreen(modifier: Modifier = Modifier) {
                     }
                 }
             }
-            Button(
-                onClick = {
-                    playbackError = null
-                    playbackMessage = null
-                    showCloseConfirmation = true
-                },
-                enabled = !closingPlayer && !togglingPlayback,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.error,
-                    contentColor = MaterialTheme.colorScheme.onError,
-                    disabledContainerColor = MaterialTheme.colorScheme.error,
-                    disabledContentColor = MaterialTheme.colorScheme.onError
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surface
                 ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp)
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
             ) {
-                Text(if (closingPlayer) "CLOSING..." else "CLOSE PLAYER")
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "Skip duration",
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Text(
+                            "$skipSeconds sec",
+                            color = MaterialTheme.colorScheme.primary,
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                    }
+                    Slider(
+                        value = skipSeconds.toFloat(),
+                        onValueChange = { onSkipSecondsChange(it.roundToInt()) },
+                        valueRange = 10f..60f,
+                        enabled = !skippingVideo,
+                        colors = SliderDefaults.colors(
+                            thumbColor = MaterialTheme.colorScheme.primary,
+                            activeTrackColor = MaterialTheme.colorScheme.primary,
+                            inactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp)
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                FilledTonalButton(
+                    onClick = { sendSkipCommand(skipForward = false) },
+                    enabled = !skippingVideo && !togglingPlayback && !closingPlayer,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(64.dp)
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_fast_rewind),
+                        contentDescription = "Skip backward $skipSeconds seconds",
+                        modifier = Modifier.size(32.dp)
+                    )
+                }
+                FilledTonalButton(
+                    onClick = { sendSkipCommand(skipForward = true) },
+                    enabled = !skippingVideo && !togglingPlayback && !closingPlayer,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(64.dp)
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_fast_forward),
+                        contentDescription = "Skip forward $skipSeconds seconds",
+                        modifier = Modifier.size(32.dp)
+                    )
+                }
             }
         }
         Column(
@@ -668,6 +763,25 @@ private fun ControllerScreen(modifier: Modifier = Modifier) {
                     Text("Retry")
                 }
             }
+        }
+        Button(
+            onClick = {
+                playbackError = null
+                playbackMessage = null
+                showCloseConfirmation = true
+            },
+            enabled = !closingPlayer && !togglingPlayback && !skippingVideo,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.error,
+                contentColor = MaterialTheme.colorScheme.onError,
+                disabledContainerColor = MaterialTheme.colorScheme.error,
+                disabledContentColor = MaterialTheme.colorScheme.onError
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp)
+        ) {
+            Text(if (closingPlayer) "CLOSING..." else "CLOSE PLAYER")
         }
     }
 
