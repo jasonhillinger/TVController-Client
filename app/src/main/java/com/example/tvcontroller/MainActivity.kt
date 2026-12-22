@@ -444,6 +444,9 @@ private fun ControllerScreen(
 ) {
     var settingVolume by rememberSaveable { mutableStateOf(false) }
     var volumeError by rememberSaveable { mutableStateOf<String?>(null) }
+    var mutedStatus by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    var loadingMutedStatus by rememberSaveable { mutableStateOf(true) }
+    var mutedStatusError by rememberSaveable { mutableStateOf<String?>(null) }
     var currentVolume by rememberSaveable { mutableStateOf<Int?>(null) }
     var loadingCurrentVolume by rememberSaveable { mutableStateOf(true) }
     var currentVolumeError by rememberSaveable { mutableStateOf<String?>(null) }
@@ -468,6 +471,22 @@ private fun ControllerScreen(
             currentVolumeError = e.localizedMessage ?: "Unable to load current volume."
         } finally {
             loadingCurrentVolume = false
+        }
+    }
+
+    suspend fun refreshMutedStatus() {
+        loadingMutedStatus = true
+        mutedStatusError = null
+        try {
+            mutedStatus = ControllerRepository.getMutedStatus()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e("TVController", "Unable to load mute status", e)
+            mutedStatus = null
+            mutedStatusError = e.localizedMessage ?: "Unable to load mute status."
+        } finally {
+            loadingMutedStatus = false
         }
     }
 
@@ -520,6 +539,7 @@ private fun ControllerScreen(
 
     LaunchedEffect(Unit) {
         refreshCurrentVolume()
+        refreshMutedStatus()
     }
 
     Column(
@@ -644,11 +664,18 @@ private fun ControllerScreen(
                     Button(
                         onClick = {
                             sendVolumeCommand(
-                                command = { ControllerRepository.muteVolume() },
-                                failureMessage = "Unable to mute volume."
+                                command = {
+                                    ControllerRepository.muteVolume()
+                                    refreshMutedStatus()
+                                },
+                                failureMessage = if (mutedStatus == true) {
+                                    "Unable to unmute volume."
+                                } else {
+                                    "Unable to mute volume."
+                                }
                             )
                         },
-                        enabled = !settingVolume,
+                        enabled = !settingVolume && !loadingMutedStatus && mutedStatus != null,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.tertiaryContainer,
                             contentColor = MaterialTheme.colorScheme.onTertiaryContainer
@@ -658,7 +685,14 @@ private fun ControllerScreen(
                             .fillMaxWidth(0.55f)
                             .height(56.dp)
                     ) {
-                        Text("MUTE")
+                        Text(
+                            when {
+                                loadingMutedStatus -> "CHECKING..."
+                                mutedStatus == true -> "UNMUTE"
+                                mutedStatus == false -> "MUTE"
+                                else -> "STATUS UNAVAILABLE"
+                            }
+                        )
                     }
                 }
             }
@@ -750,6 +784,15 @@ private fun ControllerScreen(
             }
             volumeError?.let {
                 Text(it, color = MaterialTheme.colorScheme.error)
+            }
+            mutedStatusError?.let {
+                Text(it, color = MaterialTheme.colorScheme.error)
+                TextButton(
+                    onClick = { coroutineScope.launch { refreshMutedStatus() } },
+                    enabled = !loadingMutedStatus && !settingVolume
+                ) {
+                    Text("Retry mute status")
+                }
             }
             if (currentVolume == null && !loadingCurrentVolume && currentVolumeError == null) {
                 Text("Current volume unavailable", color = MaterialTheme.colorScheme.error)

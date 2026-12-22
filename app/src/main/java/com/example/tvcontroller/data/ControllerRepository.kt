@@ -8,6 +8,7 @@ object ControllerRepository : BaseRepository() {
     private const val DECREASE_VOLUME_ENDPOINT = "/audio/decrease-volume"
     private const val MUTE_VOLUME_ENDPOINT = "/audio/mute-volume"
     private const val CURRENT_VOLUME_ENDPOINT = "/audio/current-volume"
+    private const val MUTED_STATUS_ENDPOINT = "/audio/muted-status"
     private const val VIDEO_STATUS_ENDPOINT = "/video/status"
     private const val VIDEO_PLAY_ENDPOINT = "/video/play"
     private const val VIDEO_PAUSE_ENDPOINT = "/video/pause"
@@ -21,6 +22,14 @@ object ControllerRepository : BaseRepository() {
             "Current volume"
         )
         return JSONObject(response).getInt("current_volume")
+    }
+
+    suspend fun getMutedStatus(): Boolean {
+        val response = super.getList(
+            super.getBaseUrl() + MUTED_STATUS_ENDPOINT,
+            "Mute status"
+        )
+        return JSONObject(response).getBoolean("muted")
     }
 
     suspend fun increaseVolume() {
