@@ -600,7 +600,7 @@ private fun ControllerScreen(
                             .fillMaxWidth()
                             .height(56.dp)
                     ) {
-                        Text(if (togglingPlayback) "SENDING..." else "PLAY / PAUSE")
+                        Text("PLAY / PAUSE")
                     }
                 }
             }
@@ -1055,7 +1055,7 @@ private fun ServerSettingsScreen(modifier: Modifier = Modifier) {
                 .height(64.dp)
         ) {
             Text(
-                text = if (requestingShutdown) "SENDING..." else "BED TIME",
+                text = "SHUTDOWN",
                 style = MaterialTheme.typography.titleLarge
             )
         }
