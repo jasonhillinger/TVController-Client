@@ -71,8 +71,11 @@ import com.example.tvcontroller.data.ShutdownRepository
 import com.example.tvcontroller.data.TVShowsRepository
 import com.example.tvcontroller.ui.theme.TVControllerTheme
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+
+private const val SERVER_STATUS_POLL_INTERVAL_MS = 3_000L
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -442,7 +445,11 @@ private fun ControllerScreen(
     onSkipSecondsChange: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var settingVolume by rememberSaveable { mutableStateOf(false) }
+    var serverHealthy by remember { mutableStateOf<Boolean?>(null) }
+    var videoStatus by remember { mutableStateOf<String?>(null) }
+    var decreasingVolume by rememberSaveable { mutableStateOf(false) }
+    var increasingVolume by rememberSaveable { mutableStateOf(false) }
+    var changingMute by rememberSaveable { mutableStateOf(false) }
     var volumeError by rememberSaveable { mutableStateOf<String?>(null) }
     var mutedStatus by rememberSaveable { mutableStateOf<Boolean?>(null) }
     var loadingMutedStatus by rememberSaveable { mutableStateOf(true) }
@@ -451,12 +458,44 @@ private fun ControllerScreen(
     var loadingCurrentVolume by rememberSaveable { mutableStateOf(true) }
     var currentVolumeError by rememberSaveable { mutableStateOf<String?>(null) }
     var togglingPlayback by rememberSaveable { mutableStateOf(false) }
-    var skippingVideo by rememberSaveable { mutableStateOf(false) }
+    var skippingBackward by rememberSaveable { mutableStateOf(false) }
+    var skippingForward by rememberSaveable { mutableStateOf(false) }
     var playbackError by rememberSaveable { mutableStateOf<String?>(null) }
     var playbackMessage by rememberSaveable { mutableStateOf<String?>(null) }
     var closingPlayer by rememberSaveable { mutableStateOf(false) }
     var showCloseConfirmation by rememberSaveable { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
+    val playbackAvailable = serverHealthy == true &&
+        (videoStatus == "PLAYING" || videoStatus == "PAUSED")
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            try {
+                val healthy = ControllerRepository.isServerHealthy()
+                if (!healthy || serverHealthy != true) {
+                    videoStatus = null
+                }
+                serverHealthy = healthy
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("TVController", "Unable to check server health", e)
+                videoStatus = null
+                serverHealthy = false
+            }
+
+            try {
+                videoStatus = ControllerRepository.getVideoStatus()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("TVController", "Unable to check video status", e)
+                videoStatus = null
+            }
+
+            delay(SERVER_STATUS_POLL_INTERVAL_MS)
+        }
+    }
 
     suspend fun refreshCurrentVolume() {
         loadingCurrentVolume = true
@@ -493,8 +532,9 @@ private fun ControllerScreen(
     fun sendVolumeCommand(
         command: suspend () -> Unit,
         failureMessage: String,
+        setInProgress: (Boolean) -> Unit,
     ) {
-        settingVolume = true
+        setInProgress(true)
         volumeError = null
         coroutineScope.launch {
             try {
@@ -506,14 +546,18 @@ private fun ControllerScreen(
                 Log.e("TVController", failureMessage, e)
                 volumeError = e.localizedMessage ?: failureMessage
             } finally {
-                settingVolume = false
+                setInProgress(false)
             }
         }
     }
 
     fun sendSkipCommand(skipForward: Boolean) {
         val seconds = skipSeconds
-        skippingVideo = true
+        if (skipForward) {
+            skippingForward = true
+        } else {
+            skippingBackward = true
+        }
         playbackError = null
         playbackMessage = null
         coroutineScope.launch {
@@ -532,7 +576,11 @@ private fun ControllerScreen(
                 Log.e("TVController", failureMessage, e)
                 playbackError = e.localizedMessage ?: failureMessage
             } finally {
-                skippingVideo = false
+                if (skipForward) {
+                    skippingForward = false
+                } else {
+                    skippingBackward = false
+                }
             }
         }
     }
@@ -589,12 +637,10 @@ private fun ControllerScreen(
                                 }
                             }
                         },
-                        enabled = !togglingPlayback && !skippingVideo && !closingPlayer,
+                        enabled = playbackAvailable && !togglingPlayback,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
-                            disabledContainerColor = MaterialTheme.colorScheme.primary,
-                            disabledContentColor = MaterialTheme.colorScheme.onPrimary
+                            contentColor = MaterialTheme.colorScheme.onPrimary
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -628,15 +674,14 @@ private fun ControllerScreen(
                             onClick = {
                                 sendVolumeCommand(
                                     command = { ControllerRepository.decreaseVolume() },
-                                    failureMessage = "Unable to decrease volume."
+                                    failureMessage = "Unable to decrease volume.",
+                                    setInProgress = { decreasingVolume = it }
                                 )
                             },
-                            enabled = !settingVolume,
+                            enabled = serverHealthy == true && !decreasingVolume,
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                disabledContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                disabledContentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                             ),
                             modifier = Modifier
                                 .weight(1f)
@@ -648,15 +693,14 @@ private fun ControllerScreen(
                             onClick = {
                                 sendVolumeCommand(
                                     command = { ControllerRepository.increaseVolume() },
-                                    failureMessage = "Unable to increase volume."
+                                    failureMessage = "Unable to increase volume.",
+                                    setInProgress = { increasingVolume = it }
                                 )
                             },
-                            enabled = !settingVolume,
+                            enabled = serverHealthy == true && !increasingVolume,
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                disabledContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                disabledContentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                             ),
                             modifier = Modifier
                                 .weight(1f)
@@ -676,15 +720,15 @@ private fun ControllerScreen(
                                     "Unable to unmute volume."
                                 } else {
                                     "Unable to mute volume."
-                                }
+                                },
+                                setInProgress = { changingMute = it }
                             )
                         },
-                        enabled = !settingVolume && !loadingMutedStatus && mutedStatus != null,
+                        enabled = serverHealthy == true &&
+                            !changingMute && !loadingMutedStatus && mutedStatus != null,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                            disabledContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                            disabledContentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer
                         ),
                         modifier = Modifier
                             .align(Alignment.CenterHorizontally)
@@ -696,7 +740,7 @@ private fun ControllerScreen(
                                 mutedStatus == true -> "UNMUTE"
                                 mutedStatus == false -> "MUTE"
                                 loadingMutedStatus -> "CHECKING..."
-                                else -> "STATUS UNAVAILABLE"
+                                else -> "MUTE"
                             }
                         )
                     }
@@ -734,7 +778,7 @@ private fun ControllerScreen(
                         value = skipSeconds.toFloat(),
                         onValueChange = { onSkipSecondsChange(it.roundToInt()) },
                         valueRange = 10f..60f,
-                        enabled = !skippingVideo,
+                        enabled = playbackAvailable,
                         colors = SliderDefaults.colors(
                             thumbColor = MaterialTheme.colorScheme.primary,
                             activeTrackColor = MaterialTheme.colorScheme.primary,
@@ -752,7 +796,7 @@ private fun ControllerScreen(
             ) {
                 FilledTonalButton(
                     onClick = { sendSkipCommand(skipForward = false) },
-                    enabled = !skippingVideo && !togglingPlayback && !closingPlayer,
+                    enabled = playbackAvailable && !skippingBackward,
                     modifier = Modifier
                         .weight(1f)
                         .height(64.dp)
@@ -765,7 +809,7 @@ private fun ControllerScreen(
                 }
                 FilledTonalButton(
                     onClick = { sendSkipCommand(skipForward = true) },
-                    enabled = !skippingVideo && !togglingPlayback && !closingPlayer,
+                    enabled = playbackAvailable && !skippingForward,
                     modifier = Modifier
                         .weight(1f)
                         .height(64.dp)
@@ -791,27 +835,27 @@ private fun ControllerScreen(
             volumeError?.let {
                 Text(it, color = MaterialTheme.colorScheme.error)
             }
-            mutedStatusError?.let {
-                Text(it, color = MaterialTheme.colorScheme.error)
-                TextButton(
-                    onClick = { coroutineScope.launch { refreshMutedStatus() } },
-                    enabled = !loadingMutedStatus && !settingVolume
-                ) {
-                    Text("Retry mute status")
-                }
-            }
+            // mutedStatusError?.let {
+            //     Text(it, color = MaterialTheme.colorScheme.error)
+            //     TextButton(
+            //         onClick = { coroutineScope.launch { refreshMutedStatus() } },
+            //         enabled = !loadingMutedStatus && !settingVolume
+            //     ) {
+            //         Text("Retry mute status")
+            //     }
+            // }
             if (currentVolume == null && !loadingCurrentVolume && currentVolumeError == null) {
                 Text("Current volume unavailable", color = MaterialTheme.colorScheme.error)
             }
-            currentVolumeError?.let {
-                Text(it, color = MaterialTheme.colorScheme.error)
-                TextButton(
-                    onClick = { coroutineScope.launch { refreshCurrentVolume() } },
-                    enabled = !loadingCurrentVolume && !settingVolume
-                ) {
-                    Text("Retry")
-                }
-            }
+            // currentVolumeError?.let {
+            //     Text(it, color = MaterialTheme.colorScheme.error)
+            //     TextButton(
+            //         onClick = { coroutineScope.launch { refreshCurrentVolume() } },
+            //         enabled = !loadingCurrentVolume && !settingVolume
+            //     ) {
+            //         Text("Retry")
+            //     }
+            // }
         }
         Button(
             onClick = {
@@ -819,12 +863,10 @@ private fun ControllerScreen(
                 playbackMessage = null
                 showCloseConfirmation = true
             },
-            enabled = !closingPlayer && !togglingPlayback && !skippingVideo,
+            enabled = playbackAvailable && !closingPlayer,
             colors = ButtonDefaults.buttonColors(
                 containerColor = MaterialTheme.colorScheme.error,
-                contentColor = MaterialTheme.colorScheme.onError,
-                disabledContainerColor = MaterialTheme.colorScheme.error,
-                disabledContentColor = MaterialTheme.colorScheme.onError
+                contentColor = MaterialTheme.colorScheme.onError
             ),
             modifier = Modifier
                 .fillMaxWidth()
