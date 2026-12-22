@@ -634,7 +634,9 @@ private fun ControllerScreen(
                             enabled = !settingVolume,
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                disabledContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                disabledContentColor = MaterialTheme.colorScheme.onSecondaryContainer
                             ),
                             modifier = Modifier
                                 .weight(1f)
@@ -652,7 +654,9 @@ private fun ControllerScreen(
                             enabled = !settingVolume,
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                disabledContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                disabledContentColor = MaterialTheme.colorScheme.onPrimaryContainer
                             ),
                             modifier = Modifier
                                 .weight(1f)
@@ -678,7 +682,9 @@ private fun ControllerScreen(
                         enabled = !settingVolume && !loadingMutedStatus && mutedStatus != null,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                            disabledContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                            disabledContentColor = MaterialTheme.colorScheme.onTertiaryContainer
                         ),
                         modifier = Modifier
                             .align(Alignment.CenterHorizontally)
@@ -687,9 +693,9 @@ private fun ControllerScreen(
                     ) {
                         Text(
                             when {
-                                loadingMutedStatus -> "CHECKING..."
                                 mutedStatus == true -> "UNMUTE"
                                 mutedStatus == false -> "MUTE"
+                                loadingMutedStatus -> "CHECKING..."
                                 else -> "STATUS UNAVAILABLE"
                             }
                         )
