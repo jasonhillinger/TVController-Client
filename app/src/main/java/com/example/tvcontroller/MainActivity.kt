@@ -1076,7 +1076,7 @@ private fun ServerSettingsScreen(modifier: Modifier = Modifier) {
     if (showShutdownConfirmation) {
         AlertDialog(
             onDismissRequest = { showShutdownConfirmation = false },
-            title = { Text("BED TIME") },
+            title = { Text("Shutdown") },
             text = { Text("Are you sure that you want to shutdown?") },
             confirmButton = {
                 TextButton(
