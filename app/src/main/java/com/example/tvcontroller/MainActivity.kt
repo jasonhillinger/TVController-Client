@@ -96,6 +96,7 @@ fun TVControllerApp() {
     var currentDestination by rememberSaveable { mutableStateOf(AppDestinations.BROWSE) }
     var browseCategory by rememberSaveable { mutableStateOf(BrowseCategory.MOVIES) }
     var skipSeconds by rememberSaveable { mutableStateOf(10) }
+    var browseServerHealthy by remember { mutableStateOf<Boolean?>(null) }
     var movieList by remember { mutableStateOf<List<String>?>(null) }
     var movieListError by remember { mutableStateOf<String?>(null) }
     var selectedMovie by remember { mutableStateOf<String?>(null) }
@@ -143,7 +144,25 @@ fun TVControllerApp() {
         }
     }
 
-    LaunchedEffect(browseCategory) {
+    LaunchedEffect(currentDestination) {
+        if (currentDestination == AppDestinations.BROWSE) {
+            while (true) {
+                try {
+                    browseServerHealthy = ControllerRepository.isServerHealthy()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.e("TVController", "Unable to check server health while browsing", e)
+                    browseServerHealthy = false
+                }
+                delay(SERVER_STATUS_POLL_INTERVAL_MS)
+            }
+        }
+    }
+
+    LaunchedEffect(browseCategory, browseServerHealthy) {
+        if (browseServerHealthy != true) return@LaunchedEffect
+
         when (browseCategory) {
             BrowseCategory.MOVIES -> {
                 movieList = null
@@ -251,7 +270,19 @@ fun TVControllerApp() {
                         selectedCategory = browseCategory,
                         onCategorySelected = { browseCategory = it }
                     )
-                    when (browseCategory) {
+                    if (browseServerHealthy == false) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                "Server Currently Offline",
+                                style = MaterialTheme.typography.titleLarge
+                            )
+                        }
+                    } else when (browseCategory) {
                         BrowseCategory.MOVIES -> {
                             val movies = movieList
                             when {
